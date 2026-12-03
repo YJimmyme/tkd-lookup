@@ -21,19 +21,21 @@
   .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 0.78rem; font-weight: bold; }
   .blue { background: #d0e7ff; color: #0056b3; }
   .red { background: #ffd6d6; color: #c0392b; }
+  .court { background: #e3f2fd; color: #1565c0; }
   .poomsae { background: #e8f5e9; color: #2e7d32; }
   .sparring { background: #fff3e0; color: #e65100; }
   .record { white-space: nowrap; }
   .record button { 
-    width: 32px; height: 28px; border: none; border-radius: 4px; 
-    font-weight: bold; cursor: pointer; margin: 0 2px; font-size: 0.9rem;
+    width: 36px; height: 28px; border: none; border-radius: 4px; 
+    font-weight: bold; cursor: pointer; margin: 0 2px; font-size: 0.85rem;
   }
   .win-btn { background: #4caf50; color: white; }
   .loss-btn { background: #f44336; color: white; }
-  .reset-btn { background: #9e9e9e; color: white; font-size: 0.75rem; padding: 0 6px; }
-  .score { font-weight: bold; min-width: 50px; display: inline-block; text-align: center; }
+  .reset-btn { background: #9e9e9e; color: white; font-size: 0.75rem; }
+  .win-btn:disabled, .loss-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .score { font-weight: bold; min-width: 60px; display: inline-block; text-align: center; }
   .empty { text-align: center; padding: 40px; color: #888; }
-  @media (max-width: 720px) {
+  @media (max-width: 800px) {
     th, td { padding: 8px 4px; font-size: 0.85rem; }
     .hide-sm { display: none; }
   }
@@ -43,7 +45,7 @@
 
 <header>
   <h1>雲林縣 115 年度秋季縣長盃跋拳道錦標賽</h1>
-  <p>速查表 · 可記錄勝敗 · 資料已內建</p>
+  <p>速查表 · 勝敗只記錄一次 · 場地已標示</p>
 </header>
 
 <div class="controls">
@@ -63,6 +65,7 @@
 <table id="resultTable">
   <thead>
     <tr>
+      <th>場地</th>
       <th>場次</th>
       <th>分類</th>
       <th>姓名</th>
@@ -111,6 +114,12 @@ const data = [
   { id: "sbye", category: "對打", session: "輪空", name: "廖紫喬", school: "安定國小", group: "女童高年級黑帶 31kg", note: "僅1人報名", color: "" }
 ];
 
+function getCourt(session) {
+  if (session === "輪空") return "-";
+  const m = String(session).match(/^(\d)/);
+  return m ? m[1] : "-";
+}
+
 function sessionKey(s) {
   if (s === "輪空") return 99999;
   const m = String(s).match(/(\d+)(?:-(\d+))?/);
@@ -119,26 +128,28 @@ function sessionKey(s) {
 }
 
 function loadRecords() {
-  try { return JSON.parse(localStorage.getItem("tkd_records") || "{}"); }
+  try { return JSON.parse(localStorage.getItem("tkd_records_v2") || "{}"); }
   catch { return {}; }
 }
 function saveRecords(rec) {
-  localStorage.setItem("tkd_records", JSON.stringify(rec));
+  localStorage.setItem("tkd_records_v2", JSON.stringify(rec));
 }
 
 function updateRecord(id, type) {
   const rec = loadRecords();
-  if (!rec[id]) rec[id] = { win: 0, loss: 0 };
-  if (type === "win") rec[id].win++;
-  if (type === "loss") rec[id].loss++;
-  if (type === "reset") { rec[id].win = 0; rec[id].loss = 0; }
+  if (!rec[id]) rec[id] = { result: null };
+  if (type === "reset") {
+    rec[id].result = null;
+  } else if (!rec[id].result) {
+    rec[id].result = type;
+  }
   saveRecords(rec);
   render();
 }
 
 function resetAllRecords() {
   if (confirm("確定要清除全部勝敗紀錄嗎？")) {
-    localStorage.removeItem("tkd_records");
+    localStorage.removeItem("tkd_records_v2");
     render();
   }
 }
@@ -163,7 +174,8 @@ function render() {
   document.getElementById("resultTable").style.display = list.length ? "table" : "none";
 
   list.forEach(item => {
-    const r = records[item.id] || { win: 0, loss: 0 };
+    const r = records[item.id] || { result: null };
+    const court = getCourt(item.session);
     const tr = document.createElement("tr");
     const catBadge = item.category === "品勢" 
       ? '<span class="badge poomsae">品勢</span>' 
@@ -174,7 +186,11 @@ function render() {
         ? '<span class="badge red">紅色</span>' 
         : "";
 
+    const resultText = r.result === "win" ? "勝" : r.result === "loss" ? "敗" : "未紀錄";
+    const disabled = r.result ? "disabled" : "";
+
     tr.innerHTML = `
+      <td><span class="badge court">${court}</span></td>
       <td><strong>${item.session}</strong></td>
       <td>${catBadge}</td>
       <td>${item.name}</td>
@@ -182,16 +198,17 @@ function render() {
       <td class="hide-sm">${item.group}</td>
       <td>${colorBadge} ${item.note}</td>
       <td class="record">
-        <span class="score">${r.win}勝 ${r.loss}敗</span>
-        <button class="win-btn" onclick="updateRecord('${item.id}','win')">勝</button>
-        <button class="loss-btn" onclick="updateRecord('${item.id}','loss')">敗</button>
+        <span class="score">${resultText}</span>
+        <button class="win-btn" ${disabled} onclick="updateRecord('${item.id}','win')">勝</button>
+        <button class="loss-btn" ${disabled} onclick="updateRecord('${item.id}','loss')">敗</button>
         <button class="reset-btn" onclick="updateRecord('${item.id}','reset')">清</button>
       </td>
     `;
     tbody.appendChild(tr);
   });
 
-  document.getElementById("stats").textContent = `共 ${list.length} 筆（依場次排序） · 勝敗紀錄存在本機瀏覽器`;
+  document.getElementById("stats").textContent = 
+    `共 ${list.length} 筆（依場次排序） · 勝敗只可記錄一次 · 目前資料存在本機瀏覽器`;
 }
 
 document.getElementById("category").addEventListener("change", render);
