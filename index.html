@@ -41,7 +41,7 @@
 <body>
 <header>
   <h1>雲林縣 115 年度秋季縣長盃跋拳道錦標賽</h1>
-  <p>速查表 · 點欄位可排序 · 選手可下拉選擇</p>
+  <p>所有資料皆從 Google Sheets 讀取</p>
 </header>
 <div class="controls">
   <label>分類：</label>
@@ -53,7 +53,7 @@
   <button onclick="resetAllRecords()" style="padding:6px 10px;border-radius:6px;border:1px solid #ccc;background:#fff;cursor:pointer;">清除全部紀錄</button>
 </div>
 <div class="stats" id="stats"></div>
-<div id="loading" class="loading">載入資料中...</div>
+<div id="loading" class="loading">從試算表載入資料中...</div>
 <table id="resultTable" style="display:none;">
   <thead><tr>
     <th data-key="court">場地<span class="arrow"></span></th>
@@ -75,99 +75,117 @@ let records = {};
 let sortKey = "session";
 let sortAsc = true;
 
-function getCourt(s){ if(s==="輪空")return"-"; const m=String(s).match(/^(\d)/); return m?m[1]:"-"; }
-function sessionKey(s){ if(s==="輪空")return 99999; const m=String(s).match(/(\d+)(?:-(\d+))?/); if(!m)return 99999; return parseInt(m[1])*10+(m[2]?parseInt(m[2]):0); }
-
-function fillNameSelect(){
-  const sel=document.getElementById("nameSelect");
-  const names=[...new Set(data.map(d=>d.name))].sort();
-  sel.innerHTML='<option value="">全部選手</option>'+names.map(n=>`<option value="${n}">${n}</option>`).join("");
+function getCourt(session) {
+  if (!session || session === "輪空") return "-";
+  const m = String(session).match(/^(\d)/);
+  return m ? m[1] : "-";
 }
-
-async function loadRecords(){
-  try{
-    const res=await fetch(SCRIPT_URL+"?action=getAll");
-    const json=await res.json();
-    if(Array.isArray(json)&&json.length&&json[0].id){
-      data=json;
-      records={};
-      data.forEach(d=>{if(d.result)records[d.id]={result:d.result};});
+function sessionKey(s) {
+  if (!s || s === "輪空") return 99999;
+  const m = String(s).match(/(\d+)(?:-(\d+))?/);
+  if (!m) return 99999;
+  return parseInt(m[1], 10) * 10 + (m[2] ? parseInt(m[2], 10) : 0);
+}
+function fillNameSelect() {
+  const select = document.getElementById("nameSelect");
+  const names = [...new Set(data.map(d => d.name).filter(Boolean))].sort();
+  select.innerHTML = '<option value="">全部選手</option>' + names.map(n => `<option value="${n}">${n}</option>`).join("");
+}
+async function loadData() {
+  try {
+    const res = await fetch(SCRIPT_URL + "?action=getAll");
+    const json = await res.json();
+    if (Array.isArray(json)) {
+      data = json.map(row => ({
+        id: row.id || "",
+        category: row.category || "",
+        session: row.session || "",
+        name: row.name || "",
+        school: row.school || "",
+        group: row.group || "",
+        note: row.note || "",
+        color: row.color || "",
+        result: row.result || null
+      })).filter(d => d.id);
+      records = {};
+      data.forEach(d => { if (d.result) records[d.id] = { result: d.result }; });
     }
-  }catch(e){ console.error(e); }
-  if(!data.length){
-    // fallback full data
-    data=[
-      {id:"p103",category:"品勢",session:"103",name:"廖苡辰 / 廖昭恩",school:"中山國小",group:"雙人品勢（低年級色帶）",note:"籤號 4",color:""},
-      {id:"s1014",category:"對打",session:"1014",name:"陳柏寰",school:"文昌國小",group:"男童低年級 27kg",note:"第一場 籤號4",color:"紅色"},
-      {id:"s1031",category:"對打",session:"1031",name:"陳柏寰",school:"文昌國小",group:"男童低年級 27kg",note:"勝出後第二場",color:"青色"}
-    ];
+  } catch (e) {
+    document.getElementById("loading").textContent = "載入失敗，請檢查試算表與 Apps Script";
+    return;
   }
   fillNameSelect();
-  document.getElementById("loading").style.display="none";
-  document.getElementById("resultTable").style.display="table";
+  document.getElementById("loading").style.display = "none";
+  document.getElementById("resultTable").style.display = "table";
   render();
 }
-
-async function updateRecord(id,type){
-  const cur=records[id]?records[id].result:null;
-  let nr=null;
-  if(type==="reset")nr=null; else if(!cur)nr=type; else return;
-  if(!records[id])records[id]={};
-  records[id].result=nr;
+async function updateRecord(id, type) {
+  const current = records[id] ? records[id].result : null;
+  let newResult = null;
+  if (type === "reset") newResult = null;
+  else if (!current) newResult = type;
+  else return;
+  if (!records[id]) records[id] = {};
+  records[id].result = newResult;
   render();
-  try{ await fetch(SCRIPT_URL+`?action=update&id=${encodeURIComponent(id)}&result=${encodeURIComponent(nr||"")}`); }catch(e){alert("更新失敗");}
+  try {
+    await fetch(SCRIPT_URL + `?action=update&id=${encodeURIComponent(id)}&result=${encodeURIComponent(newResult || "")}`);
+  } catch (e) { alert("更新失敗"); }
 }
-
-function resetAllRecords(){ if(!confirm("確定清除全部？"))return; data.forEach(i=>{if(records[i.id])records[i.id].result=null;}); render(); }
-
-function render(){
-  const cat=document.getElementById("category").value;
-  const nf=document.getElementById("nameSelect").value;
-  const q=document.getElementById("search").value.trim().toLowerCase();
-  let list=data.filter(it=>{
-    if(cat!=="all"&&it.category!==cat)return false;
-    if(nf&&it.name!==nf)return false;
-    if(q&&!(it.name.toLowerCase().includes(q)||(it.school||"").toLowerCase().includes(q)))return false;
+function resetAllRecords() {
+  if (!confirm("確定要清除全部勝敗紀錄嗎？")) return;
+  data.forEach(item => { if (records[item.id]) records[item.id].result = null; });
+  render();
+}
+function render() {
+  const cat = document.getElementById("category").value;
+  const nameFilter = document.getElementById("nameSelect").value;
+  const q = document.getElementById("search").value.trim().toLowerCase();
+  let list = data.filter(item => {
+    if (cat !== "all" && item.category !== cat) return false;
+    if (nameFilter && item.name !== nameFilter) return false;
+    if (q && !(item.name.toLowerCase().includes(q) || (item.school || "").toLowerCase().includes(q))) return false;
     return true;
   });
-  list.sort((a,b)=>{
-    let va=a[sortKey]||"", vb=b[sortKey]||"";
-    if(sortKey==="session"){va=sessionKey(a.session);vb=sessionKey(b.session);}
-    else if(sortKey==="court"){va=getCourt(a.session);vb=getCourt(b.session);}
-    if(va<vb)return sortAsc?-1:1;
-    if(va>vb)return sortAsc?1:-1;
+  list.sort((a, b) => {
+    let va = a[sortKey] || "", vb = b[sortKey] || "";
+    if (sortKey === "session") { va = sessionKey(a.session); vb = sessionKey(b.session); }
+    else if (sortKey === "court") { va = getCourt(a.session); vb = getCourt(b.session); }
+    if (va < vb) return sortAsc ? -1 : 1;
+    if (va > vb) return sortAsc ? 1 : -1;
     return 0;
   });
-  document.querySelectorAll("th .arrow").forEach(el=>el.textContent="");
-  const act=document.querySelector(`th[data-key="${sortKey}"] .arrow`);
-  if(act)act.textContent=sortAsc?" ▲":" ▼";
-  const tb=document.getElementById("tbody"); tb.innerHTML="";
-  document.getElementById("empty").style.display=list.length?"none":"block";
-  list.forEach(it=>{
-    const r=records[it.id]||{result:null};
-    const court=getCourt(it.session);
-    const tr=document.createElement("tr");
-    const cb=it.category==="品勢"?'<span class="badge poomsae">品勢</span>':'<span class="badge sparring">對打</span>';
-    const colb=it.color==="青色"?'<span class="badge blue">青色</span>':it.color==="紅色"?'<span class="badge red">紅色</span>':"";
-    const rt=r.result==="win"?"勝":r.result==="loss"?"敗":"未紀錄";
-    const dis=r.result?"disabled":"";
-    tr.innerHTML=`<td><span class="badge court">${court}</span></td><td><strong>${it.session}</strong></td><td>${cb}</td><td>${it.name}</td><td>${it.school}</td><td class="hide-sm">${it.group||""}</td><td>${colb} ${it.note||""}</td><td class="record"><span class="score">${rt}</span><button class="win-btn" ${dis} onclick="updateRecord('${it.id}','win')">勝</button><button class="loss-btn" ${dis} onclick="updateRecord('${it.id}','loss')">敗</button><button class="reset-btn" onclick="updateRecord('${it.id}','reset')">清</button></td>`;
-    tb.appendChild(tr);
+  document.querySelectorAll("th .arrow").forEach(el => el.textContent = "");
+  const active = document.querySelector(`th[data-key="${sortKey}"] .arrow`);
+  if (active) active.textContent = sortAsc ? " ▲" : " ▼";
+  const tbody = document.getElementById("tbody");
+  tbody.innerHTML = "";
+  document.getElementById("empty").style.display = list.length ? "none" : "block";
+  list.forEach(item => {
+    const r = records[item.id] || { result: null };
+    const court = getCourt(item.session);
+    const tr = document.createElement("tr");
+    const catBadge = item.category === "品勢" ? '<span class="badge poomsae">品勢</span>' : '<span class="badge sparring">對打</span>';
+    const colorBadge = item.color === "青色" ? '<span class="badge blue">青色</span>' : item.color === "紅色" ? '<span class="badge red">紅色</span>' : "";
+    const resultText = r.result === "win" ? "勝" : r.result === "loss" ? "敗" : "未紀錄";
+    const disabled = r.result ? "disabled" : "";
+    tr.innerHTML = `<td><span class="badge court">${court}</span></td><td><strong>${item.session}</strong></td><td>${catBadge}</td><td>${item.name}</td><td>${item.school}</td><td class="hide-sm">${item.group}</td><td>${colorBadge} ${item.note}</td><td class="record"><span class="score">${resultText}</span><button class="win-btn" ${disabled} onclick="updateRecord('${item.id}','win')">勝</button><button class="loss-btn" ${disabled} onclick="updateRecord('${item.id}','loss')">敗</button><button class="reset-btn" onclick="updateRecord('${item.id}','reset')">清</button></td>`;
+    tbody.appendChild(tr);
   });
-  document.getElementById("stats").textContent=`共 ${list.length} 筆 · 點欄位標題可排序`;
+  document.getElementById("stats").textContent = `共 ${list.length} 筆 · 資料來源：Google Sheets · 點欄位可排序`;
 }
-
-document.getElementById("category").addEventListener("change",render);
-document.getElementById("nameSelect").addEventListener("change",render);
-document.getElementById("search").addEventListener("input",render);
-document.querySelectorAll("th[data-key]").forEach(th=>{
-  th.addEventListener("click",()=>{
-    const k=th.dataset.key;
-    if(sortKey===k)sortAsc=!sortAsc; else{sortKey=k;sortAsc=true;}
+document.getElementById("category").addEventListener("change", render);
+document.getElementById("nameSelect").addEventListener("change", render);
+document.getElementById("search").addEventListener("input", render);
+document.querySelectorAll("th[data-key]").forEach(th => {
+  th.addEventListener("click", () => {
+    const key = th.dataset.key;
+    if (sortKey === key) sortAsc = !sortAsc;
+    else { sortKey = key; sortAsc = true; }
     render();
   });
 });
-loadRecords();
+loadData();
 </script>
 </body>
 </html>
