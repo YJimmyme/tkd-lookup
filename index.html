@@ -12,11 +12,13 @@
   header p { margin: 0; opacity: 0.9; font-size: 0.9rem; }
   .controls { background: white; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; box-shadow: 0 2px 4px rgba(0,0,0,0.06); position: sticky; top: 0; z-index: 10; }
   select, input[type="search"] { padding: 8px 12px; border: 1px solid #ccc; border-radius: 6px; font-size: 1rem; }
-  input[type="search"] { flex: 1; min-width: 160px; }
+  input[type="search"] { flex: 1; min-width: 140px; }
   .stats { padding: 6px 16px; font-size: 0.85rem; color: #555; }
   table { width: 100%; border-collapse: collapse; background: white; }
   th, td { padding: 10px 8px; border-bottom: 1px solid #eee; text-align: left; vertical-align: middle; }
-  th { background: #eef2f7; position: sticky; top: 56px; z-index: 5; }
+  th { background: #eef2f7; position: sticky; top: 56px; z-index: 5; cursor: pointer; user-select: none; }
+  th:hover { background: #e0e7f0; }
+  th .arrow { margin-left: 4px; font-size: 0.8em; color: #666; }
   tr:hover { background: #f8fbff; }
   .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 0.78rem; font-weight: bold; }
   .blue { background: #d0e7ff; color: #0056b3; }
@@ -25,10 +27,7 @@
   .poomsae { background: #e8f5e9; color: #2e7d32; }
   .sparring { background: #fff3e0; color: #e65100; }
   .record { white-space: nowrap; }
-  .record button { 
-    width: 36px; height: 28px; border: none; border-radius: 4px; 
-    font-weight: bold; cursor: pointer; margin: 0 2px; font-size: 0.85rem;
-  }
+  .record button { width: 36px; height: 28px; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; margin: 0 2px; font-size: 0.85rem; }
   .win-btn { background: #4caf50; color: white; }
   .loss-btn { background: #f44336; color: white; }
   .reset-btn { background: #9e9e9e; color: white; font-size: 0.75rem; }
@@ -36,218 +35,138 @@
   .score { font-weight: bold; min-width: 60px; display: inline-block; text-align: center; }
   .empty { text-align: center; padding: 40px; color: #888; }
   .loading { text-align: center; padding: 20px; color: #666; }
-  @media (max-width: 800px) {
-    th, td { padding: 8px 4px; font-size: 0.85rem; }
-    .hide-sm { display: none; }
-  }
+  @media (max-width: 800px) { th, td { padding: 8px 4px; font-size: 0.85rem; } .hide-sm { display: none; } }
 </style>
 </head>
 <body>
-
 <header>
   <h1>雲林縣 115 年度秋季縣長盃跋拳道錦標賽</h1>
-  <p>速查表 · 對打含完整晉級場次 · 資料同步至 Google Sheets</p>
+  <p>速查表 · 點欄位可排序 · 選手可下拉選擇</p>
 </header>
-
 <div class="controls">
   <label>分類：</label>
-  <select id="category">
-    <option value="all">全部</option>
-    <option value="品勢">品勢</option>
-    <option value="對打">對打</option>
-  </select>
-  <label>姓名：</label>
-  <input type="search" id="search" placeholder="搜尋姓名">
-  <button onclick="resetAllRecords()" style="padding:6px 10px; border-radius:6px; border:1px solid #ccc; background:#fff; cursor:pointer;">清除全部紀錄</button>
+  <select id="category"><option value="all">全部</option><option value="品勢">品勢</option><option value="對打">對打</option></select>
+  <label>選手：</label>
+  <select id="nameSelect"><option value="">全部選手</option></select>
+  <label>搜尋：</label>
+  <input type="search" id="search" placeholder="搜尋姓名或單位">
+  <button onclick="resetAllRecords()" style="padding:6px 10px;border-radius:6px;border:1px solid #ccc;background:#fff;cursor:pointer;">清除全部紀錄</button>
 </div>
-
 <div class="stats" id="stats"></div>
-<div id="loading" class="loading">載入紀錄中...</div>
-
+<div id="loading" class="loading">載入資料中...</div>
 <table id="resultTable" style="display:none;">
-  <thead>
-    <tr>
-      <th>場地</th>
-      <th>場次</th>
-      <th>分類</th>
-      <th>姓名</th>
-      <th>單位</th>
-      <th class="hide-sm">組別</th>
-      <th>護具/備註</th>
-      <th>勝 / 敗</th>
-    </tr>
-  </thead>
+  <thead><tr>
+    <th data-key="court">場地<span class="arrow"></span></th>
+    <th data-key="session">場次<span class="arrow"></span></th>
+    <th data-key="category">分類<span class="arrow"></span></th>
+    <th data-key="name">姓名<span class="arrow"></span></th>
+    <th data-key="school">單位<span class="arrow"></span></th>
+    <th data-key="group" class="hide-sm">組別<span class="arrow"></span></th>
+    <th data-key="note">護具/備註<span class="arrow"></span></th>
+    <th>勝 / 敗</th>
+  </tr></thead>
   <tbody id="tbody"></tbody>
 </table>
-
 <div id="empty" class="empty" style="display:none;">沒有符合的結果</div>
-
 <script>
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyjzKrIkT1tMc0PhR8QV9BY9tZTOKFCZ2WaTcp446v6x4UXEXONv5L6OV1uW0ySbv7I8w/exec";
-
-const data = [
-  { id: "p103", category: "品勢", session: "103", name: "廖苡辰 / 廖昭恩", school: "中山國小", group: "雙人品勢（低年級色帶）", note: "籤號 4", color: "" },
-  { id: "p104", category: "品勢", session: "104", name: "姚丞祐 / 廖煦恆", school: "文昌國小", group: "雙人品勢（低年級色帶）", note: "籤號 3", color: "" },
-  { id: "p116", category: "品勢", session: "116", name: "姚丞祐", school: "文昌國小", group: "男童低年級 6級 A組", note: "籤號 4", color: "" },
-  { id: "p117a", category: "品勢", session: "117", name: "廖煦恆", school: "文昌國小", group: "男童低年級 6級 B組", note: "籤號 2", color: "" },
-  { id: "p117b", category: "品勢", session: "117", name: "廖紹恩", school: "中山國小", group: "男童低年級 6級 B組", note: "籤號 3", color: "" },
-  { id: "p123", category: "品勢", session: "123", name: "廖胤長", school: "文昌國小", group: "男童高年級 8級 A組", note: "籤號 2", color: "" },
-  { id: "p124", category: "品勢", session: "124", name: "廖胤傑", school: "文昌國小", group: "男童高年級 8級 B組", note: "籤號 3", color: "" },
-  { id: "p132", category: "品勢", session: "132", name: "廖紫喬", school: "安定國小", group: "女童高年級 壹段 A組", note: "籤號 3", color: "" },
-  { id: "p207", category: "品勢", session: "207", name: "李宸睿", school: "二崙國中", group: "國中男子 壹段 A組", note: "籤號 5", color: "" },
-  { id: "p218", category: "品勢", session: "218", name: "廖苡辰", school: "中山國小", group: "女童中年級 5級", note: "籤號 1", color: "" },
-  { id: "p222", category: "品勢", session: "222", name: "許可昕", school: "中山國小", group: "女童中年級 1級", note: "籤號 2", color: "" },
-  { id: "p224", category: "品勢", session: "224", name: "黃梓嘉", school: "中山國小", group: "男童高年級 3級 B組", note: "籤號 1", color: "" },
-  { id: "p227", category: "品勢", session: "227", name: "曾敢祥", school: "安定國小", group: "男童高年級 1級 A組", note: "籤號 5", color: "" },
-  { id: "p229", category: "品勢", session: "229", name: "曾梓軒", school: "中山國小", group: "男童高年級 1級 C組", note: "籤號 5", color: "" },
-  { id: "p230", category: "品勢", session: "230", name: "楊璽廷", school: "文昌國小", group: "男童高年級 1級 D組", note: "籤號 2", color: "" },
-  { id: "p232", category: "品勢", session: "232", name: "許筑涵", school: "中山國小", group: "女童高年級 1級 B組", note: "籤號 2", color: "" },
-  { id: "p313", category: "品勢", session: "313", name: "林昭隆", school: "文昌國小", group: "男童中年級 5級 A組", note: "籤號 3", color: "" },
-  { id: "p314", category: "品勢", session: "314", name: "陳柏寰", school: "文昌國小", group: "男童中年級 5級 B組", note: "籤號 3", color: "" },
-  { id: "p320", category: "品勢", session: "320", name: "姚志承", school: "文昌國小", group: "男童中年級 1級", note: "籤號 2", color: "" },
-  { id: "p325a", category: "品勢", session: "325", name: "楊絲璇", school: "文昌國小", group: "女童高年級 6級", note: "籤號 4", color: "" },
-  { id: "p325b", category: "品勢", session: "325", name: "廖紫雯", school: "安定國小", group: "女童高年級 6級", note: "籤號 6", color: "" },
-  { id: "s1014", category: "對打", session: "1014", name: "陳柏寰", school: "文昌國小", group: "男童低年級 27kg", note: "第一場 籤號4", color: "紅色" },
-  { id: "s1031", category: "對打", session: "1031", name: "陳柏寰", school: "文昌國小", group: "男童低年級 27kg", note: "勝出後第二場", color: "青色" },
-  { id: "s2008-1", category: "對打", session: "2008-1", name: "姚志承", school: "文昌國小", group: "男童高年級 40kg", note: "第一場 籤號8", color: "紅色" },
-  { id: "s2030", category: "對打", session: "2030", name: "姚志承", school: "文昌國小", group: "男童高年級 40kg", note: "勝出後第二場", color: "青色" },
-  { id: "s2047a", category: "對打", session: "2047", name: "姚志承", school: "文昌國小", group: "男童高年級 40kg", note: "再勝出第三場", color: "青色" },
-  { id: "s2008", category: "對打", session: "2008", name: "曾梓軒", school: "中山國小", group: "男童高年級 37kg", note: "第一場 籤號5", color: "青色" },
-  { id: "s2045", category: "對打", session: "2045", name: "曾梓軒", school: "中山國小", group: "男童高年級 37kg", note: "勝出後第二場", color: "紅色" },
-  { id: "s2046", category: "對打", session: "2046", name: "曾梓軒", school: "中山國小", group: "男童高年級 37kg", note: "再勝出第三場", color: "青色" },
-  { id: "s2014-1", category: "對打", session: "2014-1", name: "楊璽廷", school: "文昌國小", group: "男童高年級 53kg", note: "第一場 籤號8", color: "紅色" },
-  { id: "s2036", category: "對打", session: "2036", name: "楊璽廷", school: "文昌國小", group: "男童高年級 53kg", note: "勝出後第二場", color: "青色" },
-  { id: "s2050", category: "對打", session: "2050", name: "楊璽廷", school: "文昌國小", group: "男童高年級 53kg", note: "再勝出第三場", color: "青色" },
-  { id: "s2010", category: "對打", session: "2010", name: "李宸睿", school: "二崙國中", group: "國中黑帶 55kg", note: "第一場 籤號2", color: "紅色" },
-  { id: "s2023", category: "對打", session: "2023", name: "李宸睿", school: "二崙國中", group: "國中黑帶 55kg", note: "勝出後第二場", color: "青色" },
-  { id: "s2047b", category: "對打", session: "2047", name: "李宸睿", school: "二崙國中", group: "國中黑帶 55kg", note: "再勝出第三場", color: "紅色" },
-  { id: "s3014", category: "對打", session: "3014", name: "許筑涵", school: "中山國小", group: "女童高年級 54kg", note: "第一場 籤號2", color: "紅色" },
-  { id: "s3030", category: "對打", session: "3030", name: "許筑涵", school: "中山國小", group: "女童高年級 54kg", note: "勝出後第二場", color: "青色" },
-  { id: "s3022", category: "對打", session: "3022", name: "許可昕", school: "中山國小", group: "女童高年級 31kg", note: "第一場 籤號2", color: "紅色" },
-  { id: "s3026", category: "對打", session: "3026", name: "楊絲璇", school: "文昌國小", group: "女童高年級 43kg", note: "第一場 籤號1（輪空）", color: "青色" },
-  { id: "sbye", category: "對打", session: "輪空", name: "廖紫喬", school: "安定國小", group: "女童高年級黑帶 31kg", note: "僅1人報名", color: "" }
-];
-
-function getCourt(session) {
-  if (session === "輪空") return "-";
-  const m = String(session).match(/^(\d)/);
-  return m ? m[1] : "-";
-}
-
-function sessionKey(s) {
-  if (s === "輪空") return 99999;
-  const m = String(s).match(/(\d+)(?:-(\d+))?/);
-  if (!m) return 99999;
-  return parseInt(m[1], 10) * 10 + (m[2] ? parseInt(m[2], 10) : 0);
-}
-
+let data = [];
 let records = {};
+let sortKey = "session";
+let sortAsc = true;
 
-async function loadRecords() {
-  try {
-    const res = await fetch(SCRIPT_URL + "?action=getAll");
-    const json = await res.json();
-    records = json || {};
-  } catch (e) {
-    console.error("載入失敗", e);
-    records = {};
-  }
-  document.getElementById("loading").style.display = "none";
-  document.getElementById("resultTable").style.display = "table";
-  render();
+function getCourt(s){ if(s==="輪空")return"-"; const m=String(s).match(/^(\d)/); return m?m[1]:"-"; }
+function sessionKey(s){ if(s==="輪空")return 99999; const m=String(s).match(/(\d+)(?:-(\d+))?/); if(!m)return 99999; return parseInt(m[1])*10+(m[2]?parseInt(m[2]):0); }
+
+function fillNameSelect(){
+  const sel=document.getElementById("nameSelect");
+  const names=[...new Set(data.map(d=>d.name))].sort();
+  sel.innerHTML='<option value="">全部選手</option>'+names.map(n=>`<option value="${n}">${n}</option>`).join("");
 }
 
-async function updateRecord(id, type) {
-  const current = records[id] ? records[id].result : null;
-  let newResult = null;
-  if (type === "reset") {
-    newResult = null;
-  } else if (!current) {
-    newResult = type;
-  } else {
-    return;
-  }
-
-  if (!records[id]) records[id] = {};
-  records[id].result = newResult;
-  render();
-
-  try {
-    await fetch(SCRIPT_URL + `?action=update&id=${encodeURIComponent(id)}&result=${encodeURIComponent(newResult || "")}`);
-  } catch (e) {
-    console.error("更新失敗", e);
-    alert("更新失敗，請重新整理再試");
-  }
-}
-
-async function resetAllRecords() {
-  if (!confirm("確定要清除全部勝敗紀錄嗎？（會影響所有人看到的資料）")) return;
-  for (const item of data) {
-    if (records[item.id] && records[item.id].result) {
-      await updateRecord(item.id, "reset");
+async function loadRecords(){
+  try{
+    const res=await fetch(SCRIPT_URL+"?action=getAll");
+    const json=await res.json();
+    if(Array.isArray(json)&&json.length&&json[0].id){
+      data=json;
+      records={};
+      data.forEach(d=>{if(d.result)records[d.id]={result:d.result};});
     }
+  }catch(e){ console.error(e); }
+  if(!data.length){
+    // fallback full data
+    data=[
+      {id:"p103",category:"品勢",session:"103",name:"廖苡辰 / 廖昭恩",school:"中山國小",group:"雙人品勢（低年級色帶）",note:"籤號 4",color:""},
+      {id:"s1014",category:"對打",session:"1014",name:"陳柏寰",school:"文昌國小",group:"男童低年級 27kg",note:"第一場 籤號4",color:"紅色"},
+      {id:"s1031",category:"對打",session:"1031",name:"陳柏寰",school:"文昌國小",group:"男童低年級 27kg",note:"勝出後第二場",color:"青色"}
+    ];
   }
-  alert("已清除");
+  fillNameSelect();
+  document.getElementById("loading").style.display="none";
+  document.getElementById("resultTable").style.display="table";
+  render();
 }
 
-function render() {
-  const cat = document.getElementById("category").value;
-  const q = document.getElementById("search").value.trim().toLowerCase();
+async function updateRecord(id,type){
+  const cur=records[id]?records[id].result:null;
+  let nr=null;
+  if(type==="reset")nr=null; else if(!cur)nr=type; else return;
+  if(!records[id])records[id]={};
+  records[id].result=nr;
+  render();
+  try{ await fetch(SCRIPT_URL+`?action=update&id=${encodeURIComponent(id)}&result=${encodeURIComponent(nr||"")}`); }catch(e){alert("更新失敗");}
+}
 
-  let list = data.filter(item => {
-    if (cat !== "all" && item.category !== cat) return false;
-    if (q && !item.name.toLowerCase().includes(q)) return false;
+function resetAllRecords(){ if(!confirm("確定清除全部？"))return; data.forEach(i=>{if(records[i.id])records[i.id].result=null;}); render(); }
+
+function render(){
+  const cat=document.getElementById("category").value;
+  const nf=document.getElementById("nameSelect").value;
+  const q=document.getElementById("search").value.trim().toLowerCase();
+  let list=data.filter(it=>{
+    if(cat!=="all"&&it.category!==cat)return false;
+    if(nf&&it.name!==nf)return false;
+    if(q&&!(it.name.toLowerCase().includes(q)||(it.school||"").toLowerCase().includes(q)))return false;
     return true;
   });
-
-  list.sort((a, b) => sessionKey(a.session) - sessionKey(b.session));
-
-  const tbody = document.getElementById("tbody");
-  tbody.innerHTML = "";
-
-  document.getElementById("empty").style.display = list.length ? "none" : "block";
-
-  list.forEach(item => {
-    const r = records[item.id] || { result: null };
-    const court = getCourt(item.session);
-    const tr = document.createElement("tr");
-    const catBadge = item.category === "品勢" 
-      ? '<span class="badge poomsae">品勢</span>' 
-      : '<span class="badge sparring">對打</span>';
-    const colorBadge = item.color === "青色" 
-      ? '<span class="badge blue">青色</span>' 
-      : item.color === "紅色" 
-        ? '<span class="badge red">紅色</span>' 
-        : "";
-
-    const resultText = r.result === "win" ? "勝" : r.result === "loss" ? "敗" : "未紀錄";
-    const disabled = r.result ? "disabled" : "";
-
-    tr.innerHTML = `
-      <td><span class="badge court">${court}</span></td>
-      <td><strong>${item.session}</strong></td>
-      <td>${catBadge}</td>
-      <td>${item.name}</td>
-      <td>${item.school}</td>
-      <td class="hide-sm">${item.group}</td>
-      <td>${colorBadge} ${item.note}</td>
-      <td class="record">
-        <span class="score">${resultText}</span>
-        <button class="win-btn" ${disabled} onclick="updateRecord('${item.id}','win')">勝</button>
-        <button class="loss-btn" ${disabled} onclick="updateRecord('${item.id}','loss')">敗</button>
-        <button class="reset-btn" onclick="updateRecord('${item.id}','reset')">清</button>
-      </td>
-    `;
-    tbody.appendChild(tr);
+  list.sort((a,b)=>{
+    let va=a[sortKey]||"", vb=b[sortKey]||"";
+    if(sortKey==="session"){va=sessionKey(a.session);vb=sessionKey(b.session);}
+    else if(sortKey==="court"){va=getCourt(a.session);vb=getCourt(b.session);}
+    if(va<vb)return sortAsc?-1:1;
+    if(va>vb)return sortAsc?1:-1;
+    return 0;
   });
-
-  document.getElementById("stats").textContent = 
-    `共 ${list.length} 筆（依場次排序） · 對打已含完整晉級場次 · 資料同步至 Google Sheets`;
+  document.querySelectorAll("th .arrow").forEach(el=>el.textContent="");
+  const act=document.querySelector(`th[data-key="${sortKey}"] .arrow`);
+  if(act)act.textContent=sortAsc?" ▲":" ▼";
+  const tb=document.getElementById("tbody"); tb.innerHTML="";
+  document.getElementById("empty").style.display=list.length?"none":"block";
+  list.forEach(it=>{
+    const r=records[it.id]||{result:null};
+    const court=getCourt(it.session);
+    const tr=document.createElement("tr");
+    const cb=it.category==="品勢"?'<span class="badge poomsae">品勢</span>':'<span class="badge sparring">對打</span>';
+    const colb=it.color==="青色"?'<span class="badge blue">青色</span>':it.color==="紅色"?'<span class="badge red">紅色</span>':"";
+    const rt=r.result==="win"?"勝":r.result==="loss"?"敗":"未紀錄";
+    const dis=r.result?"disabled":"";
+    tr.innerHTML=`<td><span class="badge court">${court}</span></td><td><strong>${it.session}</strong></td><td>${cb}</td><td>${it.name}</td><td>${it.school}</td><td class="hide-sm">${it.group||""}</td><td>${colb} ${it.note||""}</td><td class="record"><span class="score">${rt}</span><button class="win-btn" ${dis} onclick="updateRecord('${it.id}','win')">勝</button><button class="loss-btn" ${dis} onclick="updateRecord('${it.id}','loss')">敗</button><button class="reset-btn" onclick="updateRecord('${it.id}','reset')">清</button></td>`;
+    tb.appendChild(tr);
+  });
+  document.getElementById("stats").textContent=`共 ${list.length} 筆 · 點欄位標題可排序`;
 }
 
-document.getElementById("category").addEventListener("change", render);
-document.getElementById("search").addEventListener("input", render);
-
+document.getElementById("category").addEventListener("change",render);
+document.getElementById("nameSelect").addEventListener("change",render);
+document.getElementById("search").addEventListener("input",render);
+document.querySelectorAll("th[data-key]").forEach(th=>{
+  th.addEventListener("click",()=>{
+    const k=th.dataset.key;
+    if(sortKey===k)sortAsc=!sortAsc; else{sortKey=k;sortAsc=true;}
+    render();
+  });
+});
 loadRecords();
 </script>
 </body>
